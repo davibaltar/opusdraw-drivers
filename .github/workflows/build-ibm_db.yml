@@ -13,7 +13,6 @@ on:
 jobs:
   build:
     strategy:
-      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
@@ -24,7 +23,7 @@ jobs:
             platform: win32
             arch: x64
             artifact: ibm_db-win32-x64.zip
-          - os: macos-15-intel
+          - os: macos-13
             platform: darwin
             arch: x64
             artifact: ibm_db-darwin-x64.tar.gz
@@ -36,136 +35,38 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Install system dependencies (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          sudo apt-get update -y
-          sudo apt-get install -y \
-            build-essential \
-            python3 \
-            curl \
-            xz-utils \
-            libkrb5-dev \
-            libssl-dev
-
-          COMPAT_DIR="/opt/db2-compat"
-          EXTRACT_DIR="$RUNNER_TEMP/db2-extract"
-          META_DIR="$RUNNER_TEMP/apt-meta"
-          sudo mkdir -p "$COMPAT_DIR"
-          mkdir -p "$EXTRACT_DIR" "$META_DIR"
-
-          resolve_noble_deb_url() {
-            local pkg="$1"
-            local idx="$META_DIR/Packages"
-            : > "$idx"
-            for suite_comp in \
-              "dists/noble/main/binary-amd64/Packages.xz" \
-              "dists/noble-updates/main/binary-amd64/Packages.xz" \
-              "dists/noble-security/main/binary-amd64/Packages.xz"; do
-              local raw="$META_DIR/$(echo "$suite_comp" | tr '/' '_')"
-              if curl -fsSL "http://archive.ubuntu.com/ubuntu/${suite_comp}" -o "$raw" 2>/dev/null; then
-                xz -dc "$raw" >> "$idx"
-              fi
-            done
-            awk -v target="$pkg" '
-              $1 == "Package:" { p = $2 }
-              $1 == "Filename:" && p == target { path = $2 }
-              $1 == "" || $1 == "Package:" {
-                if (path != "" && p == target) {
-                  print path;
-                  path = "";
-                  p = "";
-                }
-              }
-            ' "$idx" | tail -n 1
-          }
-
-          extract_deb_libs() {
-            local rel_path="$1"
-            local pattern="$2"
-            local deb="$RUNNER_TEMP/$(basename "$rel_path")"
-            local url=""
-            for base in \
-              "http://security.ubuntu.com/ubuntu" \
-              "http://archive.ubuntu.com/ubuntu"; do
-              if curl -fsSLI "${base}/${rel_path}" >/dev/null 2>&1; then
-                url="${base}/${rel_path}"
-                break
-              fi
-            done
-            test -n "$url"
-            curl -fsSL "$url" -o "$deb"
-            dpkg-deb -x "$deb" "$EXTRACT_DIR"
-            while IFS= read -r -d '' so_file; do
-              sudo cp -L "$so_file" "$COMPAT_DIR/$(basename "$so_file")"
-            done < <(find "$EXTRACT_DIR" -name "$pattern" -type f -print0)
-          }
-
-          if ! ldconfig -p | grep -q 'libxml2\.so\.2'; then
-            echo "=== Installing libxml2 ==="
-            sudo apt-get install -y libxml2
-            sudo ldconfig
-          fi
-
-          if ! ldconfig -p | grep -q 'libicuuc\.so\.74'; then
-            echo "=== Installing libicu74 ==="
-            sudo apt-get install -y libicu74
-            sudo ldconfig
-          fi
-
-          echo "=== Verifying libraries ==="
-          ldconfig -p | grep -E 'libxml2\.so\.2|libicuuc\.so\.74'
-          test -f /usr/lib/x86_64-linux-gnu/libxml2.so.2
-          test -f /usr/lib/x86_64-linux-gnu/libicuuc.so.74
-
-          echo "=== Setting environment variables ==="
-          echo "LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/usr/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
-          echo "LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/usr/lib:${LIBRARY_PATH:-}" >> "$GITHUB_ENV"
-
       - name: Install ibm_db
-        env:
-          LD_LIBRARY_PATH: ${{ env.LD_LIBRARY_PATH }}
-          LIBRARY_PATH: ${{ env.LIBRARY_PATH }}
         run: |
-          set -euo pipefail
-          mkdir -p build-workspace
-          cd build-workspace
+          mkdir build-workspace && cd build-workspace
           npm init -y
-          echo "=== Verifying environment ==="
-          echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH"
-          echo "LIBRARY_PATH=$LIBRARY_PATH"
-          echo "=== Installing ibm_db ==="
-          npm install "ibm_db@${{ github.event.inputs.ibm_db_version }}"
+          npm install ibm_db@${{ github.event.inputs.ibm_db_version }}
 
       - name: Rebuild for Electron
-        shell: bash
         run: |
-          set -euo pipefail
           cd build-workspace
-          npm install --no-save @electron/rebuild
+          npm install @electron/rebuild
           npx @electron/rebuild \
-            --version "${{ github.event.inputs.electron_version }}" \
+            --version ${{ github.event.inputs.electron_version }} \
             --module-dir . \
             --only ibm_db
+        shell: bash
 
       - name: Package (Linux / macOS)
         if: runner.os != 'Windows'
         run: |
-          set -euo pipefail
-          tar -czf "${{ matrix.artifact }}" -C build-workspace node_modules/ibm_db
+          cd build-workspace
+          tar -czf ../${{ matrix.artifact }} node_modules/ibm_db
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
-        shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          Compress-Archive -Path build-workspace\node_modules\ibm_db -DestinationPath "${{ matrix.artifact }}"
+          cd build-workspace
+          Compress-Archive -Path node_modules/ibm_db -DestinationPath ../${{ matrix.artifact }}
+        shell: pwsh
 
       - uses: actions/upload-artifact@v4
         with:
@@ -175,8 +76,6 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -191,11 +90,9 @@ jobs:
           tag_name: ibm_db-v${{ github.event.inputs.ibm_db_version }}
           name: ibm_db v${{ github.event.inputs.ibm_db_version }}
           files: artifacts/*
-          fail_on_unmatched_files: true
 
       - name: Update manifest.json
         run: |
-          set -euo pipefail
           VERSION="${{ github.event.inputs.ibm_db_version }}"
           ELECTRON="${{ github.event.inputs.electron_version }}"
           BASE="https://github.com/${{ github.repository }}/releases/download/ibm_db-v${VERSION}"
@@ -213,7 +110,7 @@ jobs:
                 'darwin-arm64': '${BASE}/ibm_db-darwin-arm64.tar.gz'
               }
             };
-            fs.writeFileSync('manifest.json', JSON.stringify(m, null, 2) + '\n');
+            fs.writeFileSync('manifest.json', JSON.stringify(m, null, 2));
           "
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
