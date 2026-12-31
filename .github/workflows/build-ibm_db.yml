@@ -50,52 +50,77 @@ jobs:
             build-essential \
             python3 \
             curl \
+            xz-utils \
             libkrb5-dev \
             libssl-dev
 
-          COMPAT_DIR="$RUNNER_TEMP/db2-compat"
+          COMPAT_DIR="/opt/db2-compat"
           EXTRACT_DIR="$RUNNER_TEMP/db2-extract"
-          mkdir -p "$COMPAT_DIR" "$EXTRACT_DIR"
+          META_DIR="$RUNNER_TEMP/apt-meta"
+          sudo mkdir -p "$COMPAT_DIR"
+          mkdir -p "$EXTRACT_DIR" "$META_DIR"
 
-          fetch_and_extract_so() {
-            local pattern="$1"
-            shift
+          resolve_noble_deb_url() {
+            local pkg="$1"
+            local idx="$META_DIR/Packages"
+            : > "$idx"
+            for suite_comp in \
+              "dists/noble/main/binary-amd64/Packages.xz" \
+              "dists/noble-updates/main/binary-amd64/Packages.xz" \
+              "dists/noble-security/main/binary-amd64/Packages.xz"; do
+              local raw="$META_DIR/$(echo "$suite_comp" | tr '/' '_')"
+              if curl -fsSL "http://archive.ubuntu.com/ubuntu/${suite_comp}" -o "$raw" 2>/dev/null; then
+                xz -dc "$raw" >> "$idx"
+              fi
+            done
+            awk -v target="$pkg" '
+              $1 == "Package:" { p = $2 }
+              $1 == "Filename:" && p == target { path = $2 }
+              $1 == "" && p == target && path != "" { print path; exit }
+            ' "$idx" | tail -n 1
+          }
+
+          extract_deb_libs() {
+            local rel_path="$1"
+            local pattern="$2"
+            local deb="$RUNNER_TEMP/$(basename "$rel_path")"
             local url=""
-            for candidate in "$@"; do
-              if curl -fsSLI "$candidate" >/dev/null 2>&1; then
-                url="$candidate"
+            for base in \
+              "http://security.ubuntu.com/ubuntu" \
+              "http://archive.ubuntu.com/ubuntu"; do
+              if curl -fsSLI "${base}/${rel_path}" >/dev/null 2>&1; then
+                url="${base}/${rel_path}"
                 break
               fi
             done
             test -n "$url"
-            local deb="$RUNNER_TEMP/$(basename "$url")"
             curl -fsSL "$url" -o "$deb"
             dpkg-deb -x "$deb" "$EXTRACT_DIR"
             while IFS= read -r -d '' so_file; do
-              local base
-              base="$(basename "$so_file")"
-              cp -L "$so_file" "$COMPAT_DIR/$base"
+              sudo cp -L "$so_file" "$COMPAT_DIR/$(basename "$so_file")"
             done < <(find "$EXTRACT_DIR" -name "$pattern" -type f -print0)
           }
 
           if ! ldconfig -p | grep -q 'libxml2\.so\.2'; then
-            fetch_and_extract_so 'libxml2.so.2*' \
-              "http://security.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3ubuntu3.6_amd64.deb" \
-              "http://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3ubuntu3_amd64.deb" \
-              "http://deb.debian.org/debian/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3~deb12u1_amd64.deb"
-            test -f "$COMPAT_DIR/libxml2.so.2"
-            ln -sf "$COMPAT_DIR/libxml2.so.2" "$COMPAT_DIR/libxml2.so"
+            XML_REL="$(resolve_noble_deb_url "libxml2")"
+            test -n "$XML_REL"
+            extract_deb_libs "$XML_REL" 'libxml2.so.2*'
+            sudo ln -sf "$COMPAT_DIR/libxml2.so.2" "$COMPAT_DIR/libxml2.so"
           fi
 
           if ! ldconfig -p | grep -q 'libicuuc\.so\.74'; then
-            fetch_and_extract_so 'libicu*.so.74*' \
-              "http://archive.ubuntu.com/ubuntu/pool/main/i/icu/libicu74_74.2-1ubuntu3.1_amd64.deb" \
-              "http://security.ubuntu.com/ubuntu/pool/main/i/icu/libicu74_74.2-1ubuntu3.1_amd64.deb" \
-              "http://archive.ubuntu.com/ubuntu/pool/main/i/icu/libicu74_74.2-1ubuntu3_amd64.deb"
-            test -f "$COMPAT_DIR/libicuuc.so.74"
+            ICU_REL="$(resolve_noble_deb_url "libicu74")"
+            test -n "$ICU_REL"
+            extract_deb_libs "$ICU_REL" 'libicu*.so.74*'
           fi
 
+          echo "$COMPAT_DIR" | sudo tee /etc/ld.so.conf.d/db2-compat.conf >/dev/null
           sudo ldconfig
+
+          ldconfig -p | grep -E 'libxml2\.so\.2|libicuuc\.so\.74' || true
+          test -e "$COMPAT_DIR/libxml2.so.2"
+          test -e "$COMPAT_DIR/libicuuc.so.74"
+
           echo "LD_LIBRARY_PATH=${COMPAT_DIR}:/usr/lib/x86_64-linux-gnu:/usr/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
           echo "LIBRARY_PATH=${COMPAT_DIR}:${LIBRARY_PATH:-}" >> "$GITHUB_ENV"
 
