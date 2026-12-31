@@ -53,29 +53,46 @@ jobs:
             libkrb5-dev \
             libssl-dev
 
-          COMPAT_DIR="$RUNNER_TEMP/libxml2-compat"
-          mkdir -p "$COMPAT_DIR"
+          COMPAT_DIR="$RUNNER_TEMP/db2-compat"
+          EXTRACT_DIR="$RUNNER_TEMP/db2-extract"
+          mkdir -p "$COMPAT_DIR" "$EXTRACT_DIR"
 
-          if ! ldconfig -p | grep -q 'libxml2\.so\.2'; then
-            # Fetch a Debian/Ubuntu package providing libxml2.so.2 for Db2 CLI compatibility
-            TMP_DEB="$RUNNER_TEMP/libxml2.deb"
-            DEB_URL=""
-            for candidate in \
-              "http://security.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3ubuntu3.6_amd64.deb" \
-              "http://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3ubuntu3_amd64.deb" \
-              "http://deb.debian.org/debian/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3~deb12u1_amd64.deb"; do
+          fetch_and_extract_so() {
+            local pattern="$1"
+            shift
+            local url=""
+            for candidate in "$@"; do
               if curl -fsSLI "$candidate" >/dev/null 2>&1; then
-                DEB_URL="$candidate"
+                url="$candidate"
                 break
               fi
             done
-            test -n "$DEB_URL"
-            curl -fsSL "$DEB_URL" -o "$TMP_DEB"
-            dpkg-deb -x "$TMP_DEB" "$RUNNER_TEMP/libxml2-extract"
-            SO_SRC="$(find "$RUNNER_TEMP/libxml2-extract" -name 'libxml2.so.2*' -type f | head -n 1)"
-            test -n "$SO_SRC"
-            cp -L "$SO_SRC" "$COMPAT_DIR/libxml2.so.2"
+            test -n "$url"
+            local deb="$RUNNER_TEMP/$(basename "$url")"
+            curl -fsSL "$url" -o "$deb"
+            dpkg-deb -x "$deb" "$EXTRACT_DIR"
+            while IFS= read -r -d '' so_file; do
+              local base
+              base="$(basename "$so_file")"
+              cp -L "$so_file" "$COMPAT_DIR/$base"
+            done < <(find "$EXTRACT_DIR" -name "$pattern" -type f -print0)
+          }
+
+          if ! ldconfig -p | grep -q 'libxml2\.so\.2'; then
+            fetch_and_extract_so 'libxml2.so.2*' \
+              "http://security.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3ubuntu3.6_amd64.deb" \
+              "http://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3ubuntu3_amd64.deb" \
+              "http://deb.debian.org/debian/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3~deb12u1_amd64.deb"
+            test -f "$COMPAT_DIR/libxml2.so.2"
             ln -sf "$COMPAT_DIR/libxml2.so.2" "$COMPAT_DIR/libxml2.so"
+          fi
+
+          if ! ldconfig -p | grep -q 'libicuuc\.so\.74'; then
+            fetch_and_extract_so 'libicu*.so.74*' \
+              "http://archive.ubuntu.com/ubuntu/pool/main/i/icu/libicu74_74.2-1ubuntu3.1_amd64.deb" \
+              "http://security.ubuntu.com/ubuntu/pool/main/i/icu/libicu74_74.2-1ubuntu3.1_amd64.deb" \
+              "http://archive.ubuntu.com/ubuntu/pool/main/i/icu/libicu74_74.2-1ubuntu3_amd64.deb"
+            test -f "$COMPAT_DIR/libicuuc.so.74"
           fi
 
           sudo ldconfig
