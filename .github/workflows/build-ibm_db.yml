@@ -49,6 +49,8 @@ jobs:
             libxml2-dev \
             libkrb5-dev \
             libssl-dev
+          sudo ldconfig
+          echo "LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/usr/lib" >> "$GITHUB_ENV"
       - name: Install ibm_db
         run: |
           mkdir build-workspace && cd build-workspace
