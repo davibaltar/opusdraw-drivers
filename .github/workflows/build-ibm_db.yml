@@ -76,7 +76,13 @@ jobs:
             awk -v target="$pkg" '
               $1 == "Package:" { p = $2 }
               $1 == "Filename:" && p == target { path = $2 }
-              $1 == "" && p == target && path != "" { print path; exit }
+              $1 == "" || $1 == "Package:" {
+                if (path != "" && p == target) {
+                  print path;
+                  path = "";
+                  p = "";
+                }
+              }
             ' "$idx" | tail -n 1
           }
 
