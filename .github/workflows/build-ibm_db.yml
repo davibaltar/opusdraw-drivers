@@ -39,11 +39,10 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install ibm_db
+      - name: Install system dependencies
         run: |
-          mkdir build-workspace && cd build-workspace
-          npm init -y
-          npm install ibm_db@${{ github.event.inputs.ibm_db_version }}
+          sudo apt-get update
+          sudo apt-get install -y libxml2-dev libc6-dev
 
       - name: Rebuild for Electron
         run: |
