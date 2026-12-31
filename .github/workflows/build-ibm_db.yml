@@ -46,13 +46,13 @@ jobs:
 
       - name: Rebuild for Electron
         run: |
+          mkdir -p build-workspace
           cd build-workspace
           npm install @electron/rebuild
           npx @electron/rebuild \
             --version ${{ github.event.inputs.electron_version }} \
             --module-dir . \
             --only ibm_db
-        shell: bash
 
       - name: Package (Linux / macOS)
         if: runner.os != 'Windows'
