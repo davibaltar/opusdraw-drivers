@@ -108,34 +108,39 @@ jobs:
           }
 
           if ! ldconfig -p | grep -q 'libxml2\.so\.2'; then
-            XML_REL="$(resolve_noble_deb_url "libxml2")"
-            test -n "$XML_REL"
-            extract_deb_libs "$XML_REL" 'libxml2.so.2*'
-            sudo ln -sf "$COMPAT_DIR/libxml2.so.2" "$COMPAT_DIR/libxml2.so"
+            echo "=== Installing libxml2 ==="
+            sudo apt-get install -y libxml2
+            sudo ldconfig
           fi
 
           if ! ldconfig -p | grep -q 'libicuuc\.so\.74'; then
-            ICU_REL="$(resolve_noble_deb_url "libicu74")"
-            test -n "$ICU_REL"
-            extract_deb_libs "$ICU_REL" 'libicu*.so.74*'
+            echo "=== Installing libicu74 ==="
+            sudo apt-get install -y libicu74
+            sudo ldconfig
           fi
 
-          echo "$COMPAT_DIR" | sudo tee /etc/ld.so.conf.d/db2-compat.conf >/dev/null
-          sudo ldconfig
+          echo "=== Verifying libraries ==="
+          ldconfig -p | grep -E 'libxml2\.so\.2|libicuuc\.so\.74'
+          test -f /usr/lib/x86_64-linux-gnu/libxml2.so.2
+          test -f /usr/lib/x86_64-linux-gnu/libicuuc.so.74
 
-          ldconfig -p | grep -E 'libxml2\.so\.2|libicuuc\.so\.74' || true
-          test -e "$COMPAT_DIR/libxml2.so.2"
-          test -e "$COMPAT_DIR/libicuuc.so.74"
-
-          echo "LD_LIBRARY_PATH=${COMPAT_DIR}:/usr/lib/x86_64-linux-gnu:/usr/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
-          echo "LIBRARY_PATH=${COMPAT_DIR}:${LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          echo "=== Setting environment variables ==="
+          echo "LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/usr/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/usr/lib:${LIBRARY_PATH:-}" >> "$GITHUB_ENV"
 
       - name: Install ibm_db
+        env:
+          LD_LIBRARY_PATH: ${{ env.LD_LIBRARY_PATH }}
+          LIBRARY_PATH: ${{ env.LIBRARY_PATH }}
         run: |
           set -euo pipefail
           mkdir -p build-workspace
           cd build-workspace
           npm init -y
+          echo "=== Verifying environment ==="
+          echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH"
+          echo "LIBRARY_PATH=$LIBRARY_PATH"
+          echo "=== Installing ibm_db ==="
           npm install "ibm_db@${{ github.event.inputs.ibm_db_version }}"
 
       - name: Rebuild for Electron
