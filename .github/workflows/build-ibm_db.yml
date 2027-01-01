@@ -44,12 +44,9 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libxml2-dev libc6-dev libodbc2 libodbcinst2 odbcinst unixodbc-dev
-          # Debug: show what libxml2 files are available
-          echo "=== libxml2 files installed ==="
-          find /usr -name "libxml2.so*" 2>/dev/null || echo "No libxml2.so found"
-          # If libxml2.so.2 doesn't exist, create symlink from libxml2.so.2 to available version
+          # Check for libxml2.so.2 and create symlink if needed
           if [ ! -f /usr/lib/x86_64-linux-gnu/libxml2.so.2 ]; then
-            LIBXML2_SO=$(find /usr/lib/x86_64-linux-gnu -name "libxml2.so.*" -type f 2>/dev/null | head -1)
+            LIBXML2_SO=$(ls /usr/lib/x86_64-linux-gnu/libxml2.so.* 2>/dev/null | head -1)
             if [ -n "$LIBXML2_SO" ]; then
               echo "Creating symlink from $LIBXML2_SO to libxml2.so.2"
               sudo ln -sf "$LIBXML2_SO" /usr/lib/x86_64-linux-gnu/libxml2.so.2
@@ -59,6 +56,8 @@ jobs:
       - name: Rebuild for Electron
         shell: bash
         timeout-minutes: 30
+        env:
+          npm_config_msvs_version: 2022
         run: |
           mkdir -p build-workspace
           cd build-workspace
