@@ -43,7 +43,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libxml2-dev libc6-dev libodbc2 libodbcinst2 odbcinst unixodbc-dev
+          sudo apt-get install -y -qq libxml2-dev libc6-dev libodbc2 libodbcinst2 odbcinst unixodbc-dev patchelf
           # Check for libxml2.so.2 and create symlink if needed
           if [ ! -f /usr/lib/x86_64-linux-gnu/libxml2.so.2 ]; then
             LIBXML2_SO=$(ls /usr/lib/x86_64-linux-gnu/libxml2.so.* 2>/dev/null | head -1)
@@ -68,18 +68,48 @@ jobs:
           npm install @electron/rebuild --no-save
           # Rebuild for target electron version - ignore gyp errors as npm install already built it
           npx @electron/rebuild --version ${{ github.event.inputs.electron_version }} --module-dir . --only ibm_db || true
+          # Remove build-only tool before packaging so it is not bundled in the archive
+          npm uninstall @electron/rebuild
+          # If rebuild cleared build/Release without producing a new binary, fall back to the
+          # pre-built NAPI binary that driverInstall.js already extracted from build.zip
+          if [ ! -f node_modules/ibm_db/build/Release/odbc_bindings.node ]; then
+            echo "Electron rebuild did not produce odbc_bindings.node – re-extracting pre-built binary from build.zip"
+            cd node_modules/ibm_db
+            node installer/driverInstall.js || true
+            cd ../..
+          fi
+          # Fail fast if there is still no native addon
+          ls node_modules/ibm_db/build/Release/odbc_bindings.node
 
-      - name: Package (Linux / macOS)
+      - name: Embed rpath in native addon (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          ADDON=build-workspace/node_modules/ibm_db/build/Release/odbc_bindings.node
+          RPATH='$ORIGIN/../../installer/clidriver/lib:$ORIGIN/../../installer/clidriver/lib/icc'
+          patchelf --set-rpath "$RPATH" "$ADDON"
+          echo "rpath set to: $(patchelf --print-rpath $ADDON)"
+
+      - name: Embed rpath in native addon (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          ADDON=build-workspace/node_modules/ibm_db/build/Release/odbc_bindings.node
+          CLILIB=@loader_path/../../installer/clidriver/lib
+          install_name_tool -add_rpath "$CLILIB" "$ADDON" 2>/dev/null || true
+          otool -l "$ADDON" | grep -A 2 LC_RPATH || true
+
+
         if: runner.os != 'Windows'
         run: |
           cd build-workspace
-          tar -czf ../${{ matrix.artifact }} node_modules/ibm_db
+          # Package all node_modules so ibm_db runtime deps (bindings, fs-extra, etc.) are included
+          tar -czf ../${{ matrix.artifact }} node_modules
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
         run: |
           cd build-workspace
-          Compress-Archive -Path node_modules/ibm_db `
+          # Package all node_modules so ibm_db runtime deps (bindings, fs-extra, etc.) are included
+          Compress-Archive -Path node_modules `
             -DestinationPath ../${{ matrix.artifact }}
         shell: pwsh
 
