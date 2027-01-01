@@ -27,7 +27,7 @@ jobs:
             platform: darwin
             arch: x64
             artifact: ibm_db-darwin-x64.tar.gz
-          - os: macos-14
+          - os: macos-14-arm64
             platform: darwin
             arch: arm64
             artifact: ibm_db-darwin-arm64.tar.gz
@@ -52,11 +52,12 @@ jobs:
           mkdir -p build-workspace
           cd build-workspace
           export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/usr/local/lib:/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
-          npm install ibm_db @electron/rebuild
+          npm install ibm_db @electron/rebuild --loglevel=error
           npx @electron/rebuild \
             --version ${{ github.event.inputs.electron_version }} \
             --module-dir . \
             --only ibm_db
+        timeout-minutes: 30
 
       - name: Package (Linux / macOS)
         if: runner.os != 'Windows'
@@ -68,7 +69,8 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           cd build-workspace
-          Compress-Archive -Path node_modules/ibm_db -DestinationPath ../${{ matrix.artifact }}
+          Compress-Archive -Path node_modules/ibm_db `
+            -DestinationPath ../${{ matrix.artifact }}
         shell: pwsh
 
       - uses: actions/upload-artifact@v4
