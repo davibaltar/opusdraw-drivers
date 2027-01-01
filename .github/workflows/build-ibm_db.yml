@@ -62,7 +62,11 @@ jobs:
           mkdir -p build-workspace
           cd build-workspace
           export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/usr/local/lib:/lib/x86_64-linux-gnu:/lib64:${LD_LIBRARY_PATH:-}"
-          npm install ibm_db @electron/rebuild --loglevel=error
+          # Install electron rebuild first
+          npm install @electron/rebuild --no-save
+          # Install ibm_db with the specified version from input
+          npm install ibm_db@${{ github.event.inputs.ibm_db_version }}
+          # Now rebuild for Electron
           npx @electron/rebuild \
             --version ${{ github.event.inputs.electron_version }} \
             --module-dir . \
