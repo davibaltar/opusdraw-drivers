@@ -97,7 +97,7 @@ jobs:
           install_name_tool -add_rpath "$CLILIB" "$ADDON" 2>/dev/null || true
           otool -l "$ADDON" | grep -A 2 LC_RPATH || true
 
-
+      - name: Package (Linux / macOS)
         if: runner.os != 'Windows'
         run: |
           cd build-workspace
