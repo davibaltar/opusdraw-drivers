@@ -41,8 +41,8 @@ jobs:
 
       - name: Install system dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libxml2-dev libc6-dev
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxml2-dev libc6-dev
 
       - name: Rebuild for Electron
         run: |
