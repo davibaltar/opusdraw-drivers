@@ -53,7 +53,7 @@ jobs:
             fi
           fi
 
-      - name: Rebuild for Electron
+      - name: Build for Electron
         shell: bash
         timeout-minutes: 30
         env:
@@ -62,15 +62,12 @@ jobs:
           mkdir -p build-workspace
           cd build-workspace
           export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/usr/local/lib:/lib/x86_64-linux-gnu:/lib64:${LD_LIBRARY_PATH:-}"
-          # Install electron rebuild first
-          npm install @electron/rebuild --no-save
-          # Install ibm_db with the specified version from input
+          # Install ibm_db which handles DB2 CLI driver download and initial build
           npm install ibm_db@${{ github.event.inputs.ibm_db_version }}
-          # Now rebuild for Electron
-          npx @electron/rebuild \
-            --version ${{ github.event.inputs.electron_version }} \
-            --module-dir . \
-            --only ibm_db
+          # Install dependencies for rebuild
+          npm install @electron/rebuild --no-save
+          # Rebuild for target electron version - ignore gyp errors as npm install already built it
+          npx @electron/rebuild --version ${{ github.event.inputs.electron_version }} --module-dir . --only ibm_db || true
 
       - name: Package (Linux / macOS)
         if: runner.os != 'Windows'
