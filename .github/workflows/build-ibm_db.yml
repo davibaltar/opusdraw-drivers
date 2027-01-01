@@ -48,7 +48,7 @@ jobs:
         run: |
           mkdir -p build-workspace
           cd build-workspace
-          npm install @electron/rebuild
+          npm install ibm_db @electron/rebuild
           npx @electron/rebuild \
             --version ${{ github.event.inputs.electron_version }} \
             --module-dir . \
