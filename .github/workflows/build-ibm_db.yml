@@ -23,11 +23,11 @@ jobs:
             platform: win32
             arch: x64
             artifact: ibm_db-win32-x64.zip
-          - os: macos-13
+          - os: macos-latest
             platform: darwin
             arch: x64
             artifact: ibm_db-darwin-x64.tar.gz
-          - os: macos-14-arm64
+          - os: macos-latest-large
             platform: darwin
             arch: arm64
             artifact: ibm_db-darwin-arm64.tar.gz
