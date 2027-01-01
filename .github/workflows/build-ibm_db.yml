@@ -50,11 +50,7 @@ jobs:
           mkdir -p build-workspace
           cd build-workspace
           if [ "$RUNNER_OS" = "Linux" ]; then
-            # Find libxml2.so.2 location and add to LD_LIBRARY_PATH
-            LIBXML2_PATH=$(find /usr -name "libxml2.so.2" 2>/dev/null | head -1 | xargs dirname)
-            if [ -n "$LIBXML2_PATH" ]; then
-              export LD_LIBRARY_PATH="$LIBXML2_PATH:${LD_LIBRARY_PATH:-}"
-            fi
+            export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/usr/local/lib:/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
           fi
           npm install ibm_db @electron/rebuild
           npx @electron/rebuild \
