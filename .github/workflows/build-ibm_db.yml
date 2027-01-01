@@ -40,14 +40,18 @@ jobs:
           node-version: '20'
 
       - name: Install system dependencies
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libxml2-dev libc6-dev libodbc2 libodbcinst2 odbcinst unixodbc-dev
+          sudo apt-get install -y -qq libxml2 libxml2-dev libc6-dev libodbc2 libodbcinst2 odbcinst unixodbc-dev
 
       - name: Rebuild for Electron
         run: |
           mkdir -p build-workspace
           cd build-workspace
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+          fi
           npm install ibm_db @electron/rebuild
           npx @electron/rebuild \
             --version ${{ github.event.inputs.electron_version }} \
